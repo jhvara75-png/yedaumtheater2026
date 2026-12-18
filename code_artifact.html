@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>아름다움 예매</title>
+<meta name="description" content="학교 축제 부스 영화관의 무료 좌석 예매 웹앱 (스태프 전용 보안 버전).">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* Layout: 상영 선택 → 좌석표 → 이름 입력, 위쪽 탭으로 전체 예매 현황. 어두운 극장 한 가지 룩으로 고정. */
+:root {
+  --bg: #0f1217;
+  --surface: #171c24;
+  --surface-2: #1f2630;
+  --line: #2b3441;
+  --fg: #e8ecf2;
+  --muted: #8f9bad;
+  --accent: #ff5d4f;
+  --accent-ink: #1a0805;
+  --seat-free: #3a4556;
+  --seat-taken: #1b212b;
+  --seat-pick: #ffc24b;
+  --ok: #4cc38a;
+  --warn: #ffc24b;
+  --display: "Do Hyeon", "Noto Sans KR", system-ui, sans-serif;
+  --body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  --s: clamp(24px, 7vw, 36px);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: 15px;
+  line-height: 1.55;
+  padding-block: 20px 100px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 760px; margin: 0 auto; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--seat-pick); outline-offset: 2px; }
+
+header.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.brand { font-family: var(--display); font-size: 28px; letter-spacing: .02em; }
+.brand b { color: var(--accent); font-weight: 400; }
+.head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tabs { display: flex; gap: 4px; background: var(--surface); border-radius: 10px; padding: 4px; }
+.tabs button { background: none; border: 0; padding: 8px 14px; border-radius: 7px; color: var(--muted); font-size: 14px; }
+.tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--fg); }
+
+.staff-pill {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.staff-pill:hover { border-color: var(--muted); color: var(--fg); }
+.staff-pill.active {
+  border-color: var(--ok);
+  color: var(--ok);
+  background: rgba(76, 195, 138, 0.08);
+}
+
+.net { font-size: 12px; color: var(--muted); margin-bottom: 14px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.net i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 4px; flex-shrink: 0; }
+.net.live i { background: var(--ok); }
+.net.slow i { background: var(--warn); }
+.banner { background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 13px; }
+.steps { display: flex; gap: 8px; margin-bottom: 18px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.steps span { padding: 4px 10px; border: 1px solid var(--line); border-radius: 99px; }
+.steps span.on { border-color: var(--accent); color: var(--fg); }
+.steps span.past { color: var(--fg); }
+h2 { font-family: var(--display); font-weight: 400; font-size: 22px; margin: 0 0 10px; }
+.days { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.days button { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; }
+.days button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); }
+.show { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+.show:hover:not(:disabled) { border-color: var(--accent); }
+.show:disabled { opacity: .45; cursor: not-allowed; }
+.show .t { font-family: var(--display); font-size: 26px; font-variant-numeric: tabular-nums; }
+.show h3 { margin: 0; font-size: 16px; }
+.show .meta { color: var(--muted); font-size: 13px; }
+.left { text-align: right; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.left b { display: block; font-size: 18px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.row + .row { border-top: 1px solid var(--line); }
+.hall { overflow-x: auto; padding-bottom: 6px; }
+.screen { height: 26px; margin: 4px auto 18px; max-width: 420px; border-radius: 50% 50% 0 0 / 100% 100% 0 0; background: linear-gradient(180deg, #5a6a82, transparent); text-align: center; font-size: 11px; letter-spacing: .5em; color: var(--muted); padding-top: 6px; }
+.seatmap { display: grid; gap: 14px; width: max-content; margin: 0 auto; }
+.rowname { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.seatrow { display: flex; gap: 4px; align-items: center; }
+.seat { width: var(--s); height: var(--s); border-radius: 8px 8px 4px 4px; border: 0; background: var(--seat-free); font-size: 12px; color: var(--muted); padding: 0; position: relative; font-variant-numeric: tabular-nums; }
+.seat:hover:not(:disabled) { background: #51607a; color: var(--fg); }
+.seat:disabled { background: var(--seat-taken); cursor: not-allowed; color: transparent; }
+.seat:disabled.mine, .seat:disabled.view { cursor: default; }
+.seat.taken::after { content: "×"; position: absolute; inset: 0; color: #3b4658; font-size: 16px; line-height: var(--s); text-align: center; }
+.seat[aria-pressed="true"] { background: var(--seat-pick); color: #251a00; font-weight: 700; }
+.aisle { width: calc(var(--s) * .8); text-align: center; font-size: 10px; color: var(--line); user-select: none; }
+.legend { display: flex; gap: 16px; justify-content: center; margin-top: 16px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line);
+  padding-block: 12px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); z-index: 20; }
+.bar .in { max-width: 760px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bar .sum { font-size: 13px; color: var(--muted); min-width: 0; }
+.bar .sum b { display: block; font-size: 17px; color: var(--fg); overflow-wrap: anywhere; }
+.btn { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 10px; padding: 12px 22px; font-weight: 700; white-space: nowrap; }
+.btn:hover:not(:disabled) { filter: brightness(1.06); }
+.btn:disabled { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }
+.btn.ghost { background: none; border: 1px solid var(--line); color: var(--fg); }
+.btn.ghost:hover:not(:disabled) { border-color: var(--muted); }
+.btn.sm { padding: 6px 12px; font-size: 13px; }
+.btn.full { width: 100%; }
+.back { background: none; border: 0; color: var(--muted); padding: 0 0 10px; }
+.back:hover { color: var(--fg); }
+label.f { display: block; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
+label.f input { display: block; width: 100%; margin-top: 4px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; color: var(--fg); font-size: 16px; }
+.person + .person { border-top: 1px solid var(--line); padding-top: 10px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.err { background: #3a1a1a; border: 1px solid #6a2a2a; color: #ffb3ad; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
+.ticket { background: var(--fg); color: #14171d; border-radius: 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 14px; position: relative; overflow: hidden; }
+.ticket .main { padding: 18px; min-width: 0; }
+.ticket .stub { padding: 18px 16px; border-left: 2px dashed #9aa5b5; text-align: center; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 110px; }
+.ticket::before, .ticket::after { content: ""; position: absolute; right: 101px; width: 18px; height: 18px; border-radius: 50%; background: var(--bg); }
+.ticket::before { top: -9px; }
+.ticket::after { bottom: -9px; }
+.ticket h3 { font-family: var(--display); font-weight: 400; font-size: 24px; margin: 0 0 6px; line-height: 1.15; }
+.ticket dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 0; font-size: 14px; }
+.ticket dt { color: #5d6878; }
+.ticket dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.stub .no { font-family: var(--display); font-size: 20px; letter-spacing: .06em; }
+.stub small { color: #5d6878; font-size: 11px; }
+.bars { height: 34px; background: repeating-linear-gradient(90deg, #14171d 0 2px, transparent 2px 4px, #14171d 4px 5px, transparent 5px 8px); margin-top: 8px; }
+.notice { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.ok { color: var(--ok); }
+.cap { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin: 6px 0 2px; }
+.cap i { display: block; height: 100%; background: var(--accent); transition: width .2s ease; }
+.status-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.status-head b { font-size: 16px; }
+.status-head span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.bk { padding: 10px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+.bk .who { font-weight: 700; overflow-wrap: anywhere; }
+.bk .sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.toolbar { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.done-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.lock-box {
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 10, 14, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 50;
+}
+.modal-backdrop[hidden] { display: none; }
+.modal {
+  width: 100%;
+  max-width: 380px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px;
+}
+.modal h3 { font-family: var(--display); font-weight: 400; font-size: 22px; margin: 0 0 4px; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.modal-close { background: none; border: 0; color: var(--muted); font-size: 20px; padding: 4px 8px; }
+.modal-close:hover { color: var(--fg); }
+.divider { text-align: center; font-size: 12px; color: var(--muted); margin: 12px 0; position: relative; }
+.divider::before, .divider::after { content: ""; position: absolute; top: 50%; width: 38%; height: 1px; background: var(--line); }
+.divider::before { left: 0; }
+.divider::after { right: 0; }
+.uid-chip { font-size: 11px; color: var(--muted); word-break: break-all; background: var(--surface-2); padding: 6px 8px; border-radius: 8px; margin-top: 8px; }
+
+@media (max-width: 480px) {
+  .show { grid-template-columns: 60px minmax(0, 1fr) auto; gap: 8px; padding: 10px; }
+  .show .t { font-size: 22px; }
+  .ticket { grid-template-columns: 1fr; }
+  .ticket .stub { border-left: 0; border-top: 2px dashed #9aa5b5; flex-direction: row; justify-content: space-between; align-items: center; }
+  .ticket::before, .ticket::after { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .seat, .show, .days button { transition: background .12s, border-color .12s; }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">아름<b>다움</b> 예매</div>
+    <div class="head-right">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-book" aria-selected="true" data-act="tab" data-tab="book">예매하기</button>
+        <button role="tab" id="tab-all" aria-selected="false" data-act="tab" data-tab="all">예매 현황</button>
+      </div>
+      <button class="staff-pill" id="staff-btn" data-act="staff-open">스태프 로그인</button>
+    </div>
+  </header>
+  <div class="net" id="net"><i></i><span>연결 중…</span></div>
+  <div id="banner"></div>
+  <main id="view"></main>
+</div>
+
+<div class="bar" id="bar" hidden><div class="in" id="barin"></div></div>
+
+<!-- 스태프 로그인 / 계정 모달 -->
+<div class="modal-backdrop" id="staff-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="staff-modal-title">
+    <div class="modal-head">
+      <h3 id="staff-modal-title">스태프 로그인</h3>
+      <button class="modal-close" data-act="staff-close" aria-label="닫기">×</button>
+    </div>
+    <div id="staff-modal-body"></div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import {
+  getAuth,
+  signInAnonymously,
+  signInWithCustomToken,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  onSnapshot,
+  runTransaction,
+  writeBatch
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+/* ===== 축제 설정: 여기만 바꾸면 됩니다 ===== */
+const DAYS = ["12월 24일 (목)"];
+const HALL = "아름다움";
+const MOVIE = { title: "나'다움'" };
+const SHOWS = [
+  { id: "s1", round: "1회차" },
+  { id: "s2", round: "2회차" },
+  { id: "s3", round: "3회차" }
+].map(s => ({ ...s, title: MOVIE.title }));
+const ROWS = [
+  { id: "A", name: "앞줄" },
+  { id: "B", name: "뒷줄" }
+];
+const PER_ROW = 10;
+const SPLIT = 5;
+const MAX_SEATS = 2;
+
+/* 스태프 UID: Firebase Auth에서 본인 UID를 복사해 여기에 넣으세요. */
+const STAFF_UID = "";
+
+/* ===== 상태 ===== */
+let auth = null;
+let db = null;
+let user = null;
+let unsubBookings = null;
+let useDemoMode = false;
+let demoStaff = false;
+let seatsMap = {};
+let bookings = [];
+let live = false;
+let slow = false;
+let dead = false;
+let modalErr = "";
+let modalBusy = false;
+
+const S = {
+  tab: "book",
+  step: 1,
+  day: 0,
+  show: null,
+  seats: [],
+  ppl: {},
+  contact: "",
+  busy: false,
+  err: "",
+  done: null,
+  cancelNo: null
+};
+
+const appId = typeof __app_id !== "undefined" ? __app_id : "default-app-id";
+const view = document.getElementById("view");
+const bar = document.getElementById("bar");
+const barin = document.getElementById("barin");
+const staffBtn = document.getElementById("staff-btn");
+const staffModal = document.getElementById("staff-modal");
+const staffModalBody = document.getElementById("staff-modal-body");
+
+/* ===== 유틸 ===== */
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[c]);
+}
+function isStaff() {
+  if (useDemoMode) return demoStaff;
+  if (!user || user.isAnonymous) return false;
+  return STAFF_UID ? user.uid === STAFF_UID : true;
+}
+function showId(day, sh) {
+  return "d" + (day + 1) + "-" + sh.id;
+}
+function seatName(id) {
+  const r = ROWS.find(x => x.id === id[0]);
+  return (r ? r.name : id[0]) + " " + id.slice(1) + "번";
+}
+function seatSort(a, b) {
+  return a[0] === b[0] ? (+a.slice(1)) - (+b.slice(1)) : (a[0] < b[0] ? -1 : 1);
+}
+function seatList(arr) {
+  return arr.slice().sort(seatSort).map(seatName).join(", ");
+}
+function total() {
+  return ROWS.length * PER_ROW;
+}
+function takenOf(sid) {
+  const t = {};
+  Object.keys(seatsMap).forEach(k => {
+    const v = seatsMap[k];
+    if (v && v.show === sid) t[v.seat] = v;
+  });
+  return t;
+}
+function leftOf(sid) {
+  return total() - Object.keys(takenOf(sid)).length;
+}
+function canBook() {
+  return !!db || useDemoMode;
+}
+function mine(no) {
+  try {
+    return JSON.parse(localStorage.getItem("cineon-mine") || "[]").includes(no);
+  } catch (e) {
+    return false;
+  }
+}
+function remember(no) {
+  try {
+    const l = JSON.parse(localStorage.getItem("cineon-mine") || "[]");
+    if (!l.includes(no)) l.push(no);
+    localStorage.setItem("cineon-mine", JSON.stringify(l));
+  } catch (e) {}
+}
+function makeBookingNo() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "CN";
+  for (let i = 0; i < 5; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+/* ===== 렌더링 ===== */
+function renderHeader() {
+  const staff = isStaff();
+  staffBtn.className = "staff-pill" + (staff ? " active" : "");
+  staffBtn.textContent = staff ? "스태프 모드" : "스태프 로그인";
+}
+
+function renderNet() {
+  const el = document.getElementById("net");
+  el.className = "net" + (live ? " live" : slow ? " slow" : "");
+  el.querySelector("span").textContent = useDemoMode
+    ? "미리보기 모드 · 상단 '스태프 로그인'으로 관리자 화면을 테스트할 수 있어요"
+    : !db
+      ? (dead ? "공유 저장소에 연결할 수 없습니다" : "연결 중…")
+      : live
+        ? "실시간 연결됨 · 다른 사람의 예매가 바로 반영됩니다"
+        : slow
+          ? "연결이 느립니다. 보이는 좌석이 최신이 아닐 수 있어요"
+          : "연결 중…";
+
+  const b = document.getElementById("banner");
+  if (dead && !useDemoMode) {
+    b.innerHTML = '<div class="banner">공유 저장소에 연결할 수 없어 예매할 수 없습니다. 네트워크 상태를 확인하고 다시 열어 주세요.</div>';
+  } else {
+    b.innerHTML = "";
+  }
+}
+
+function stepsHtml() {
+  const n = ["상영 선택", "좌석 선택", "예매 확인"];
+  return '<div class="steps">' + n.map((t, i) => {
+    const k = i + 1;
+    const cls = S.step === k ? "on" : S.step > k ? "past" : "";
+    return `<span class="${cls}">${k}. ${t}</span>`;
+  }).join("") + '</div>';
+}
+
+function seatMapHtml(sid) {
+  const taken = takenOf(sid);
+  const viewOnly = !canBook();
+  let h = '<div class="screen">SCREEN</div><div class="seatmap">';
+  ROWS.forEach(r => {
+    h += `<div><div class="rowname">${esc(r.name)}</div><div class="seatrow">`;
+    for (let c = 1; c <= PER_ROW; c++) {
+      const id = r.id + c;
+      const sel = S.seats.includes(id);
+      const tk = taken[id];
+      const mineSeat = tk && mine(tk.no);
+      h += `<button class="seat${tk ? " taken" : ""}${mineSeat ? " mine" : ""}${viewOnly ? " view" : ""}" data-act="seat" data-id="${id}" aria-label="${esc(seatName(id))}${tk ? " 예매됨" : ""}" aria-pressed="${sel}"${tk || viewOnly ? " disabled" : ""}>${sel || !tk ? c : ""}</button>`;
+      if (c === SPLIT) h += '<span class="aisle" aria-hidden="true">┊</span>';
+    }
+    h += '</div></div>';
+  });
+  h += '</div><div class="legend">'
+    + '<span><i style="background:var(--seat-free)"></i>선택 가능</span>'
+    + '<span><i style="background:var(--seat-pick)"></i>내가 고른 좌석</span>'
+    + '<span><i style="background:var(--seat-taken)"></i>예매됨</span>'
+    + '</div>';
+  return h;
+}
+
+function renderBook() {
+  bar.hidden = true;
+  if (S.done) return renderDone();
+
+  let h = stepsHtml();
+  if (S.step === 1) {
+    if (DAYS.length > 1) {
+      h += '<h2>날짜</h2><div class="days">' + DAYS.map((d, i) =>
+        `<button data-act="day" data-i="${i}" aria-pressed="${i === S.day}">${esc(d)}</button>`
+      ).join("") + '</div>';
+    }
+    h += `<h2>${DAYS.length > 1 ? "상영 회차" : esc(DAYS[0]) + " 상영 회차"}</h2>`;
+    h += SHOWS.map(sh => {
+      const left = leftOf(showId(S.day, sh));
+      return `<button class="show" data-act="pick" data-id="${sh.id}"${left === 0 ? " disabled" : ""}>
+        <span class="t">${esc(sh.round)}</span>
+        <span><h3>${esc(sh.title)}</h3><span class="meta">${esc(HALL)} · 무료</span></span>
+        <span class="left"><b>${left === 0 ? "매진" : left}</b>${left === 0 ? "" : "/" + total() + "석"}</span>
+      </button>`;
+    }).join("");
+  } else if (S.step === 2) {
+    const sh = S.show;
+    const sid = showId(S.day, sh);
+    h += '<button class="back" data-act="back">← 상영 선택으로</button>';
+    h += `<div class="panel"><h2 style="margin-bottom:2px">${esc(sh.title)}</h2><div class="notice" style="margin:0">${esc(DAYS[S.day])} ${esc(sh.round)} · ${esc(HALL)} · 무료</div></div>`;
+    if (S.err) h += `<div class="err">${esc(S.err)}</div>`;
+    h += `<div class="panel hall">${seatMapHtml(sid)}</div>`;
+    if (canBook()) {
+      bar.hidden = false;
+      barin.innerHTML = `<div class="sum">${S.seats.length ? "선택한 좌석 " + S.seats.length + "석" : "좌석을 골라 주세요 (최대 " + MAX_SEATS + "석)"}<b>${S.seats.length ? esc(seatList(S.seats)) : "&nbsp;"}</b></div>`
+        + `<button class="btn" data-act="next"${S.seats.length ? "" : " disabled"}>다음</button>`;
+    }
+  } else {
+    const s3 = S.show;
+    const order3 = S.seats.slice().sort(seatSort);
+    h += '<button class="back" data-act="back">← 좌석 다시 선택</button><h2>예매 확인</h2>';
+    h += `<div class="panel">
+      <div class="row"><span>상영</span><b>${esc(DAYS[S.day])} ${esc(s3.round)}</b></div>
+      <div class="row"><span>영화</span><b>${esc(s3.title)}</b></div>
+      <div class="row"><span>좌석</span><b style="text-align:right">${esc(seatList(S.seats))}</b></div>
+      <div class="row"><span>금액</span><b>무료</b></div>
+    </div>`;
+    if (S.err) h += `<div class="err">${esc(S.err)}</div>`;
+    h += `<div class="panel"><div class="notice" style="margin:0 0 12px">${order3.length > 1 ? "좌석이 " + order3.length + "석이에요. 앉는 분 모두의 학번과 이름을 적어 주세요." : "앉는 분의 학번과 이름을 적어 주세요."}</div>`;
+    order3.forEach(seat => {
+      const p = S.ppl[seat] || {};
+      h += `<div class="person">
+        <div class="rowname">${esc(seatName(seat))}</div>
+        <div class="two">
+          <label class="f">학번<input data-person-field="sid" data-seat="${seat}" maxlength="12" inputmode="numeric" autocomplete="off" value="${esc(p.sid || "")}" placeholder="예: 20231234"></label>
+          <label class="f">이름<input data-person-field="name" data-seat="${seat}" maxlength="20" autocomplete="off" value="${esc(p.name || "")}" placeholder="이름"></label>
+        </div>
+      </div>`;
+    });
+    h += `<label class="f" style="margin-bottom:0">연락처 (필수 · 대표 한 분만 적어도 돼요)<input id="f-contact" type="tel" maxlength="20" autocomplete="off" value="${esc(S.contact)}" placeholder="예: 010-1234-5678"></label></div>`;
+    bar.hidden = false;
+    barin.innerHTML = `<div class="sum">${esc(seatList(S.seats))}<b>무료</b></div>`
+      + `<button class="btn" data-act="pay"${S.busy ? " disabled" : ""}>${S.busy ? "예매 중…" : "예매 확정"}</button>`;
+  }
+  view.innerHTML = h;
+}
+
+function ticketHtml(b) {
+  return `<div class="ticket">
+    <div class="main">
+      <h3>${esc(b.title)}</h3>
+      <dl>
+        <dt>일시</dt><dd>${esc(b.dayLabel)} ${esc(b.round || "")}</dd>
+        <dt>상영관</dt><dd>${esc(HALL)}</dd>
+        <dt>좌석</dt><dd>${esc(seatList(b.seats))}</dd>
+        <dt>이름</dt><dd>${(b.people || []).map(p => esc(p.sid) + " " + esc(p.name)).join("<br>")}</dd>
+        <dt>금액</dt><dd>무료</dd>
+      </dl>
+      <div class="bars" aria-hidden="true"></div>
+    </div>
+    <div class="stub">
+      <small>예매번호</small>
+      <div class="no">${esc(b.no)}</div>
+      <small>입장 시 보여 주세요</small>
+    </div>
+  </div>`;
+}
+
+function renderDone() {
+  view.innerHTML = `<h2 class="ok">예매가 완료되었습니다</h2>
+    ${ticketHtml(S.done)}
+    <p class="notice">이 화면을 캡처해 두거나 예매번호를 기억해 주세요.</p>
+    <div class="done-actions">
+      <button class="btn" data-act="again">다른 좌석 더 예매하기</button>
+      <button class="btn ghost" data-act="tab" data-tab="all">예매 현황 보기</button>
+    </div>`;
+}
+
+function renderAll() {
+  bar.hidden = true;
+  const staff = isStaff();
+  const all = staff ? bookings.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : [];
+  const totalTaken = Object.keys(seatsMap).length;
+
+  let h = `<div class="toolbar"><h2 style="margin:0">예매 현황</h2>${staff && all.length ? '<button class="btn ghost sm" data-act="csv">CSV로 내려받기</button>' : ""}</div>`;
+
+  if (!staff) {
+    h += `<div class="lock-box">
+      <span>예매자 명단·연락처·예매 취소·CSV 다운로드는 스태프 계정에서만 볼 수 있습니다.</span>
+      <button class="btn ghost sm" data-act="staff-open">스태프 로그인</button>
+    </div>`;
+  }
+
+  h += `<div class="panel"><div class="status-head"><b>전체 좌석 현황</b><span>${staff ? all.length + "건 · " : ""}${totalTaken}/${DAYS.length * SHOWS.length * total()}석</span></div></div>`;
+
+  DAYS.forEach((dname, di) => {
+    h += `<h2>${esc(dname)}</h2>`;
+    SHOWS.forEach(sh => {
+      const sid = showId(di, sh);
+      const used = total() - leftOf(sid);
+      const pct = Math.round((used / total()) * 100);
+      h += `<div class="panel">
+        <div class="status-head"><b>${esc(sh.round)} · ${esc(sh.title)}</b><span>${used}/${total()}석 (잔여 ${total() - used}석)</span></div>
+        <div class="cap"><i style="width:${pct}%"></i></div>`;
+      if (staff) {
+        const list = all.filter(b => b.showId === sid);
+        if (!list.length) {
+          h += '<div class="notice">예매 없음</div>';
+        } else {
+          list.forEach(b => {
+            const actions = S.cancelNo === b.no
+              ? `<div><button class="btn ghost sm" data-act="cancel-no">아니요</button> <button class="btn sm" data-act="cancel-yes" data-no="${esc(b.no)}">예매 취소</button></div>`
+              : `<button class="btn ghost sm" data-act="cancel-ask" data-no="${esc(b.no)}">취소</button>`;
+            h += `<div class="bk">
+              <div>
+                <div class="who">${(b.people || []).map(p => esc(p.sid) + " " + esc(p.name)).join("<br>")}</div>
+                <div class="sub">${esc(seatList(b.seats))} · ${esc(b.contact || "")} · ${esc(b.no)}</div>
+              </div>
+              ${actions}
+            </div>`;
+          });
+        }
+      }
+      h += '</div>';
+    });
+  });
+
+  view.innerHTML = h;
+}
+
+function renderStaffModal() {
+  const staff = isStaff();
+  const titleEl = document.getElementById("staff-modal-title");
+  if (staff) {
+    titleEl.textContent = "스태프 계정";
+    const info = useDemoMode
+      ? "미리보기 스태프 모드로 로그인되어 있습니다."
+      : `${esc(user && user.email ? user.email : "인증된 스태프 계정")}으로 로그인되어 있습니다.`;
+    const uidHtml = !useDemoMode && user
+      ? `<div class="uid-chip">UID: ${esc(user.uid)}</div>`
+      : "";
+    staffModalBody.innerHTML = `
+      <p class="notice" style="margin:0 0 12px;color:var(--fg)">${info}</p>
+      ${uidHtml}
+      <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn ghost sm" data-act="staff-close">닫기</button>
+        <button class="btn sm" data-act="staff-logout">로그아웃</button>
+      </div>`;
+  } else {
+    titleEl.textContent = "스태프 로그인";
+    const errHtml = modalErr ? `<div class="err">${esc(modalErr)}</div>` : "";
+    if (useDemoMode) {
+      staffModalBody.innerHTML = `
+        ${errHtml}
+        <p class="notice" style="margin:0 0 14px">현재 로컬 미리보기 모드입니다. 아래 버튼을 누르면 스태프 권한으로 예매 명단·취소·CSV 기능을 바로 테스트할 수 있습니다.</p>
+        <button class="btn full" data-act="demo-staff-on">스태프 모드로 전환</button>`;
+    } else {
+      staffModalBody.innerHTML = `
+        ${errHtml}
+        <form id="staff-login-form">
+          <label class="f">이메일<input id="staff-email" type="email" autocomplete="username" placeholder="staff@school.ac.kr" required></label>
+          <label class="f">비밀번호<input id="staff-pw" type="password" autocomplete="current-password" placeholder="비밀번호" required></label>
+          <button class="btn full" type="submit"${modalBusy ? " disabled" : ""}>${modalBusy ? "로그인 중…" : "이메일로 로그인"}</button>
+        </form>
+        <div class="divider">또는</div>
+        <button class="btn ghost full" data-act="staff-google"${modalBusy ? " disabled" : ""}>Google 계정으로 로그인</button>`;
+    }
+  }
+}
+
+function render() {
+  document.getElementById("tab-book").setAttribute("aria-selected", String(S.tab === "book"));
+  document.getElementById("tab-all").setAttribute("aria-selected", String(S.tab === "all"));
+  renderHeader();
+  renderNet();
+  if (S.tab === "book") renderBook();
+  else renderAll();
+  if (!staffModal.hidden) renderStaffModal();
+}
+
+function refresh() {
+  const a = document.activeElement;
+  if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) {
+    renderNet();
+    renderHeader();
+    return;
+  }
+  render();
+}
+
+/* ===== Firestore 실시간 구독 관리 ===== */
+function syncBookingsSubscription() {
+  if (unsubBookings) {
+    unsubBookings();
+    unsubBookings = null;
+  }
+  if (!db || !isStaff()) {
+    bookings = [];
+    render();
+    return;
+  }
+  const bookingsCol = collection(db, "artifacts", appId, "public", "data", "bookings");
+  unsubBookings = onSnapshot(
+    bookingsCol,
+    snap => {
+      const list = [];
+      snap.forEach(d => list.push(d.data()));
+      bookings = list;
+      live = true;
+      slow = false;
+      refresh();
+    },
+    err => {
+      console.error("예매 명단 구독 오류:", err);
+      bookings = [];
+      refresh();
+    }
+  );
+}
+
+/* ===== 예매 / 취소 / CSV ===== */
+async function pay() {
+  if (S.busy) return;
+  const order = S.seats.slice().sort(seatSort);
+  const contact = S.contact.trim();
+  const people = order.map(s => {
+    const p = S.ppl[s] || {};
+    return { seat: s, sid: (p.sid || "").trim(), name: (p.name || "").trim() };
+  });
+
+  for (const p of people) {
+    if (!p.sid || !p.name) {
+      S.err = `${seatName(p.seat)}의 학번과 이름을 모두 입력해 주세요.`;
+      render();
+      return;
+    }
+  }
+  if (!contact) {
+    S.err = "연락처를 입력해 주세요.";
+    render();
+    return;
+  }
+
+  S.busy = true;
+  S.err = "";
+  render();
+
+  const sh = S.show;
+  const sid = showId(S.day, sh);
+  const no = makeBookingNo();
+  const booking = {
+    no,
+    showId: sid,
+    dayLabel: DAYS[S.day],
+    round: sh.round,
+    title: sh.title,
+    seats: order,
+    people,
+    contact,
+    createdAt: Date.now()
+  };
+
+  try {
+    if (useDemoMode) {
+      const conflict = order.find(seat => seatsMap[`${sid}__${seat}`]);
+      if (conflict) {
+        S.err = `${seatName(conflict)} 좌석은 이미 예매되었습니다. 다른 좌석을 선택해 주세요.`;
+        S.seats = S.seats.filter(x => x !== conflict);
+        S.step = 2;
+        S.busy = false;
+        render();
+        return;
+      }
+      order.forEach(seat => {
+        seatsMap[`${sid}__${seat}`] = { show: sid, seat, no, at: booking.createdAt };
+      });
+      bookings.push(booking);
+    } else {
+      if (!user) throw new Error("인증 정보를 확인하고 있습니다. 잠시 후 다시 시도해 주세요.");
+      await runTransaction(db, async tx => {
+        for (const seat of order) {
+          const ref = doc(db, "artifacts", appId, "public", "data", "seats", `${sid}__${seat}`);
+          const snap = await tx.get(ref);
+          if (snap.exists()) {
+            throw new Error(`TAKEN:${seat}`);
+          }
+        }
+        const bkRef = doc(db, "artifacts", appId, "public", "data", "bookings", no);
+        tx.set(bkRef, booking);
+        for (const seat of order) {
+          const ref = doc(db, "artifacts", appId, "public", "data", "seats", `${sid}__${seat}`);
+          tx.set(ref, { show: sid, seat, no, at: booking.createdAt });
+        }
+      });
+    }
+
+    remember(no);
+    S.done = booking;
+    S.seats = [];
+    S.ppl = {};
+    S.contact = "";
+    S.busy = false;
+    S.err = "";
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (e) {
+    S.busy = false;
+    const msg = String(e && e.message || "");
+    if (msg.startsWith("TAKEN:")) {
+      const takenSeat = msg.slice(6);
+      S.err = `${seatName(takenSeat)} 좌석은 방금 다른 분이 예매했습니다. 다른 좌석을 선택해 주세요.`;
+      S.seats = S.seats.filter(x => x !== takenSeat);
+      S.step = 2;
+    } else {
+      S.err = "예매 처리 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.";
+      console.error("예매 오류:", e);
+    }
+    render();
+  }
+}
+
+async function cancelBooking(no) {
+  if (!isStaff()) return;
+  const b = bookings.find(x => x.no === no);
+  if (!b) {
+    S.cancelNo = null;
+    render();
+    return;
+  }
+  try {
+    if (useDemoMode) {
+      bookings = bookings.filter(x => x.no !== no);
+      (b.seats || []).forEach(seat => {
+        delete seatsMap[`${b.showId}__${seat}`];
+      });
+    } else {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, "artifacts", appId, "public", "data", "bookings", no));
+      (b.seats || []).forEach(seat => {
+        batch.delete(doc(db, "artifacts", appId, "public", "data", "seats", `${b.showId}__${seat}`));
+      });
+      await batch.commit();
+    }
+  } catch (e) {
+    console.error("예매 취소 오류:", e);
+  } finally {
+    S.cancelNo = null;
+    render();
+  }
+}
+
+function downloadCsv() {
+  if (!isStaff()) return;
+  const rows = [["예매번호", "날짜", "회차", "영화", "좌석", "학번", "이름", "연락처", "예매시각"]];
+  const sorted = bookings.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  sorted.forEach(b => {
+    const dt = b.createdAt ? new Date(b.createdAt).toLocaleString("ko-KR") : "";
+    (b.people || []).forEach(p => {
+      rows.push([
+        b.no,
+        b.dayLabel || "",
+        b.round || "",
+        b.title || "",
+        seatName(p.seat),
+        p.sid || "",
+        p.name || "",
+        b.contact || "",
+        dt
+      ]);
+    });
+  });
+  const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "씨네온_예매명단.csv";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/* ===== 이벤트 처리 ===== */
+document.addEventListener("click", async e => {
+  if (e.target === staffModal) {
+    staffModal.hidden = true;
+    modalErr = "";
+    return;
+  }
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const act = btn.dataset.act;
+
+  if (act === "tab") {
+    S.tab = btn.dataset.tab;
+    S.cancelNo = null;
+    S.err = "";
+    render();
+  } else if (act === "day") {
+    S.day = Number(btn.dataset.i);
+    render();
+  } else if (act === "pick") {
+    const sh = SHOWS.find(x => x.id === btn.dataset.id);
+    if (!sh) return;
+    S.show = sh;
+    S.seats = [];
+    S.ppl = {};
+    S.err = "";
+    S.step = 2;
+    render();
+    window.scrollTo({ top: 0 });
+  } else if (act === "seat") {
+    const id = btn.dataset.id;
+    const idx = S.seats.indexOf(id);
+    S.err = "";
+    if (idx > -1) {
+      S.seats.splice(idx, 1);
+    } else if (S.seats.length >= MAX_SEATS) {
+      S.err = `한 번에 최대 ${MAX_SEATS}석까지 선택할 수 있어요.`;
+    } else {
+      S.seats.push(id);
+    }
+    render();
+  } else if (act === "back") {
+    S.err = "";
+    if (S.step === 3) S.step = 2;
+    else { S.step = 1; S.seats = []; }
+    render();
+  } else if (act === "next") {
+    if (!S.seats.length) return;
+    S.err = "";
+    S.step = 3;
+    render();
+    window.scrollTo({ top: 0 });
+  } else if (act === "pay") {
+    pay();
+  } else if (act === "again") {
+    S.done = null;
+    S.step = 1;
+    S.show = null;
+    S.seats = [];
+    S.ppl = {};
+    S.contact = "";
+    S.err = "";
+    render();
+    window.scrollTo({ top: 0 });
+  } else if (act === "cancel-ask") {
+    S.cancelNo = btn.dataset.no;
+    render();
+  } else if (act === "cancel-no") {
+    S.cancelNo = null;
+    render();
+  } else if (act === "cancel-yes") {
+    cancelBooking(btn.dataset.no);
+  } else if (act === "csv") {
+    downloadCsv();
+  } else if (act === "staff-open") {
+    modalErr = "";
+    staffModal.hidden = false;
+    renderStaffModal();
+  } else if (act === "staff-close") {
+    staffModal.hidden = true;
+    modalErr = "";
+  } else if (act === "demo-staff-on") {
+    demoStaff = true;
+    staffModal.hidden = true;
+    render();
+  } else if (act === "staff-logout") {
+    if (useDemoMode) {
+      demoStaff = false;
+      staffModal.hidden = true;
+      render();
+    } else if (auth) {
+      try {
+        await signOut(auth);
+        await signInAnonymously(auth);
+      } catch (err) {
+        console.error("로그아웃 오류:", err);
+      }
+      staffModal.hidden = true;
+      render();
+    }
+  } else if (act === "staff-google" && auth) {
+    modalBusy = true;
+    modalErr = "";
+    renderStaffModal();
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      staffModal.hidden = true;
+    } catch (err) {
+      modalErr = "Google 로그인에 실패했습니다. 팝업 차단 여부를 확인해 주세요.";
+      console.error("Google 로그인 오류:", err);
+    } finally {
+      modalBusy = false;
+      render();
+    }
+  }
+});
+
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "staff-login-form" || !auth) return;
+  e.preventDefault();
+  const email = document.getElementById("staff-email").value.trim();
+  const pw = document.getElementById("staff-pw").value;
+  modalBusy = true;
+  modalErr = "";
+  renderStaffModal();
+  try {
+    await signInWithEmailAndPassword(auth, email, pw);
+    staffModal.hidden = true;
+  } catch (err) {
+    modalErr = "이메일 또는 비밀번호를 확인해 주세요.";
+    console.error("스태프 로그인 오류:", err);
+  } finally {
+    modalBusy = false;
+    render();
+  }
+});
+
+document.addEventListener("input", e => {
+  const el = e.target;
+  if (el.dataset && el.dataset.personField) {
+    const seat = el.dataset.seat;
+    const field = el.dataset.personField;
+    if (!S.ppl[seat]) S.ppl[seat] = {};
+    S.ppl[seat][field] = el.value;
+  } else if (el.id === "f-contact") {
+    S.contact = el.value;
+  }
+});
+
+/* ===== Firebase 초기화 ===== */
+async function init() {
+  render();
+  try {
+    if (typeof __firebase_config === "undefined" || !__firebase_config) {
+      useDemoMode = true;
+      live = false;
+      render();
+      return;
+    }
+
+    const firebaseConfig = JSON.parse(__firebase_config);
+    const app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+
+    if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+      const cred = await signInWithCustomToken(auth, __initial_auth_token);
+      user = cred.user;
+    } else {
+      const cred = await signInAnonymously(auth);
+      user = cred.user;
+    }
+
+    onAuthStateChanged(auth, u => {
+      user = u;
+      syncBookingsSubscription();
+      render();
+    });
+
+    const seatsCol = collection(db, "artifacts", appId, "public", "data", "seats");
+    onSnapshot(
+      seatsCol,
+      snap => {
+        const next = {};
+        snap.forEach(d => { next[d.id] = d.data(); });
+        seatsMap = next;
+        live = true;
+        slow = false;
+        refresh();
+      },
+      err => {
+        console.error("좌석 구독 오류:", err);
+        live = false;
+        slow = true;
+        renderNet();
+      }
+    );
+  } catch (e) {
+    console.error("초기화 오류:", e);
+    useDemoMode = true;
+    live = false;
+    render();
+  }
+}
+
+init();
+</script>
+</body>
+</html>
